@@ -1,5 +1,6 @@
 """가계부의 규칙. 저장소를 조합하고, 화면 출력은 하지 않는다."""
 
+import heapq
 from pathlib import Path
 
 from budget_app.models import (
@@ -74,6 +75,12 @@ class BudgetService:
         )
         self.transactions.add(transaction)
         return transaction
+
+    def list_recent(self, limit: int) -> list[Transaction]:
+        """전체를 정렬하지 않고, 읽는 동안 가장 최신인 limit건만 메모리에 둔다."""
+        return heapq.nlargest(
+            limit, self.transactions.iter_all(), key=lambda tx: tx.sort_key
+        )
 
 
 def format_id(number: int) -> str:

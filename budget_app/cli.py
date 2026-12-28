@@ -10,6 +10,7 @@ from typing import Any, NoReturn, TypeVar
 from budget_app.decorators import handle_errors, log_execution, logger, print_error
 from budget_app.models import (
     AppError,
+    Transaction,
     parse_category,
     parse_date,
     parse_positive_int,
@@ -48,6 +49,17 @@ def ask(label: str, parse: Callable[[str], T]) -> T:
             print_error(error.message, error.hint)
 
 
+def print_transactions(transactions: Sequence[Transaction]) -> None:
+    if not transactions:
+        print("[데이터 없음] 조건에 맞는 거래가 없습니다.")
+    for tx in transactions:
+        memo = " ".join(tx.memo.split())
+        columns = [tx.id, tx.date, f"{tx.type:<7}", tx.category, str(tx.amount), memo]
+        if tx.tags:
+            columns.append(" ".join(f"#{tag}" for tag in tx.tags))
+        print(" | ".join(columns).rstrip())
+
+
 @log_execution
 def category_add(args: argparse.Namespace, service: BudgetService) -> None:
     name = ask("카테고리명", parse_category)
@@ -83,6 +95,11 @@ def add(args: argparse.Namespace, service: BudgetService) -> None:
     print(f"[저장 완료] id={transaction.id}")
 
 
+@log_execution
+def list_transactions(args: argparse.Namespace, service: BudgetService) -> None:
+    print_transactions(service.list_recent(args.limit))
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -93,6 +110,11 @@ def build_parser() -> ArgumentParser:
         return child
 
     command(commands, "add", add, "거래를 대화형으로 추가한다")
+
+    child = command(commands, "list", list_transactions, "거래를 최신순으로 출력한다")
+    child.add_argument(
+        "--limit", type=parse_positive_int, default=10, metavar="N", help="출력할 건수 (기본값: 10)"
+    )
 
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
