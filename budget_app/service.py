@@ -1,6 +1,7 @@
 """가계부의 규칙. 저장소를 조합하고, 화면 출력은 하지 않는다."""
 
 import heapq
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -19,6 +20,7 @@ DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "etc")
 class SearchFilter:
     """값이 None인 조건은 검사하지 않는다."""
 
+    month: str | None = None
     date_from: str | None = None
     date_to: str | None = None
     category: str | None = None
@@ -35,12 +37,26 @@ class SearchFilter:
     def matches(self, tx: Transaction) -> bool:
         return (
             (self.date_from is None or tx.date >= self.date_from)
+            and (self.month is None or tx.date.startswith(self.month))
             and (self.date_to is None or tx.date <= self.date_to)
             and (self.category is None or tx.category == self.category)
             and (self.type is None or tx.type == self.type)
             and (self.keyword is None or self.keyword.casefold() in tx.memo.casefold())
             and (self.tag is None or self.tag in tx.tags)
         )
+
+
+@dataclass(frozen=True)
+class MonthlySummary:
+    count: int
+    income: int
+    expense: int
+    top_expenses: list[tuple[str, int]]
+    budget: int | None
+
+    @property
+    def balance(self) -> int:
+        return self.income - self.expense
 
 
 class BudgetService:
@@ -143,6 +159,25 @@ class BudgetService:
     def delete_transaction(self, transaction_id: str) -> None:
         self.get_transaction(transaction_id)
         self.transactions.delete(transaction_id)
+
+    def summarize(self, month: str, top: int) -> MonthlySummary:
+        """한 번 읽으면서 합계만 누적한다."""
+        count = 0
+        income = 0
+        expenses: Counter[str] = Counter()
+        for tx in self.iter_matching(SearchFilter(month=month)):
+            count += 1
+            if tx.type == "income":
+                income += tx.amount
+            else:
+                expenses[tx.category] += tx.amount
+        return MonthlySummary(
+            count=count,
+            income=income,
+            expense=expenses.total(),
+            top_expenses=expenses.most_common(top),
+            budget=self.budgets.amounts().get(month),
+        )
 
 
 def format_id(number: int) -> str:

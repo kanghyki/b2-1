@@ -140,6 +140,26 @@ def budget_set(args: argparse.Namespace, service: BudgetService) -> None:
     print(f"[저장 완료] {args.month} 예산 {args.amount}원")
 
 
+@log_execution
+def summary(args: argparse.Namespace, service: BudgetService) -> None:
+    result = service.summarize(args.month, args.top)
+    if result.count == 0:
+        print(f"[데이터 없음] {args.month}에 등록된 거래가 없습니다.")
+    else:
+        print(f"총 수입: {result.income}원")
+        print(f"총 지출: {result.expense}원")
+        print(f"잔액: {result.balance}원")
+    if result.budget is not None:
+        rate = result.expense / result.budget * 100
+        print(f"예산: {result.budget}원 (사용률 {rate:.1f}%)")
+        if result.expense > result.budget:
+            print(f"[경고] 예산을 {result.expense - result.budget}원 초과했습니다.")
+    if result.top_expenses:
+        print(f"지출 TOP {args.top}")
+        for rank, (category, amount) in enumerate(result.top_expenses, start=1):
+            print(f"{rank}) {category} {amount}원")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -176,6 +196,12 @@ def build_parser() -> ArgumentParser:
 
     child = command(commands, "delete", delete, "거래를 삭제한다")
     child.add_argument("--id", required=True, metavar="ID", help="거래 id")
+
+    child = command(commands, "summary", summary, "월별 합계와 카테고리별 지출을 출력한다")
+    add_month_argument(child, required=True)
+    child.add_argument(
+        "--top", type=parse_positive_int, default=3, metavar="N", help="지출 순위 개수 (기본값: 3)"
+    )
 
     group = commands.add_parser("budget", help="예산을 관리한다", description="예산을 관리한다")
     children = group.add_subparsers(dest="subcommand", required=True, metavar="subcommand")
