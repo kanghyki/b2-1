@@ -4,6 +4,7 @@ from pathlib import Path
 
 from budget_app.models import (
     AppError,
+    Transaction,
 )
 from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
 
@@ -50,3 +51,30 @@ class BudgetService:
                 f"등록된 카테고리: {', '.join(names)}. 새로 등록하려면 category add를 실행하세요.",
             )
         return name
+
+    def add_transaction(
+        self,
+        *,
+        date: str,
+        type: str,
+        category: str,
+        amount: int,
+        memo: str,
+        tags: tuple[str, ...],
+    ) -> Transaction:
+        self.require_category(category)
+        transaction = Transaction(
+            id=format_id(self.transactions.next_number()),
+            type=type,
+            date=date,
+            amount=amount,
+            category=category,
+            memo=memo,
+            tags=tags,
+        )
+        self.transactions.add(transaction)
+        return transaction
+
+
+def format_id(number: int) -> str:
+    return f"TX-{number:06d}"

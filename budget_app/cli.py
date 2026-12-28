@@ -11,6 +11,10 @@ from budget_app.decorators import handle_errors, log_execution, logger, print_er
 from budget_app.models import (
     AppError,
     parse_category,
+    parse_date,
+    parse_positive_int,
+    parse_tags,
+    parse_type,
 )
 from budget_app.service import BudgetService
 
@@ -64,6 +68,21 @@ def category_remove(args: argparse.Namespace, service: BudgetService) -> None:
     print(f"[삭제 완료] category={name}")
 
 
+@log_execution
+def add(args: argparse.Namespace, service: BudgetService) -> None:
+    transaction = service.add_transaction(
+        date=ask("날짜(YYYY-MM-DD)", parse_date),
+        type=ask("타입(income/expense)", parse_type),
+        category=ask(
+            "카테고리", lambda text: service.require_category(parse_category(text))
+        ),
+        amount=ask("금액(양수)", parse_positive_int),
+        memo=ask("메모(선택)", str.strip),
+        tags=ask("태그(쉼표로 구분, 없으면 엔터)", parse_tags),
+    )
+    print(f"[저장 완료] id={transaction.id}")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -72,6 +91,8 @@ def build_parser() -> ArgumentParser:
         child = group.add_parser(name, help=text, description=text)
         child.set_defaults(handler=handler)
         return child
+
+    command(commands, "add", add, "거래를 대화형으로 추가한다")
 
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
