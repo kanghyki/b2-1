@@ -5,13 +5,16 @@ import logging
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, TypeVar
 
-from budget_app.decorators import handle_errors, logger
+from budget_app.decorators import handle_errors, log_execution, logger, print_error
 from budget_app.models import (
     AppError,
+    parse_category,
 )
 from budget_app.service import BudgetService
+
+T = TypeVar("T")
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -32,6 +35,35 @@ class ArgumentParser(argparse.ArgumentParser):
         raise AppError(f"명령을 해석할 수 없습니다: {message}", f"사용 방법: {self.prog} --help")
 
 
+def ask(label: str, parse: Callable[[str], T]) -> T:
+    """올바른 값이 들어올 때까지 다시 입력받는다."""
+    while True:
+        try:
+            return parse(input(f"{label}: "))
+        except AppError as error:
+            print_error(error.message, error.hint)
+
+
+@log_execution
+def category_add(args: argparse.Namespace, service: BudgetService) -> None:
+    name = ask("카테고리명", parse_category)
+    service.add_category(name)
+    print(f"[저장 완료] category={name}")
+
+
+@log_execution
+def category_list(args: argparse.Namespace, service: BudgetService) -> None:
+    for name in service.categories.names():
+        print(f"- {name}")
+
+
+@log_execution
+def category_remove(args: argparse.Namespace, service: BudgetService) -> None:
+    name = ask("삭제할 카테고리명", parse_category)
+    service.remove_category(name)
+    print(f"[삭제 완료] category={name}")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -40,6 +72,14 @@ def build_parser() -> ArgumentParser:
         child = group.add_parser(name, help=text, description=text)
         child.set_defaults(handler=handler)
         return child
+
+    group = commands.add_parser(
+        "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
+    )
+    children = group.add_subparsers(dest="subcommand", required=True, metavar="subcommand")
+    command(children, "add", category_add, "카테고리를 대화형으로 추가한다")
+    command(children, "list", category_list, "카테고리 목록을 출력한다")
+    command(children, "remove", category_remove, "사용하지 않는 카테고리를 대화형으로 삭제한다")
 
     return parser
 

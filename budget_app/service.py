@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+from budget_app.models import (
+    AppError,
+)
 from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
 
 DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "etc")
@@ -23,3 +26,27 @@ class BudgetService:
             return False
         self.categories.save(DEFAULT_CATEGORIES)
         return True
+
+    def add_category(self, name: str) -> None:
+        names = self.categories.names()
+        if name in names:
+            raise AppError(f"이미 등록된 카테고리입니다: {name}", "category list로 확인하세요.")
+        self.categories.save([*names, name])
+
+    def remove_category(self, name: str) -> None:
+        self.require_category(name)
+        if any(tx.category == name for tx in self.transactions.iter_all()):
+            raise AppError(
+                f"사용 중인 카테고리는 삭제할 수 없습니다: {name}",
+                f"search --category {name}으로 찾아 거래를 먼저 수정하거나 삭제하세요.",
+            )
+        self.categories.save(item for item in self.categories.names() if item != name)
+
+    def require_category(self, name: str) -> str:
+        names = self.categories.names()
+        if name not in names:
+            raise AppError(
+                f"등록되지 않은 카테고리입니다: {name}",
+                f"등록된 카테고리: {', '.join(names)}. 새로 등록하려면 category add를 실행하세요.",
+            )
+        return name
