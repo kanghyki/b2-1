@@ -13,6 +13,7 @@ from budget_app.models import (
     Transaction,
     parse_category,
     parse_date,
+    parse_month,
     parse_positive_int,
     parse_tags,
     parse_type,
@@ -133,6 +134,12 @@ def delete(args: argparse.Namespace, service: BudgetService) -> None:
     print(f"[삭제 완료] id={args.id}")
 
 
+@log_execution
+def budget_set(args: argparse.Namespace, service: BudgetService) -> None:
+    service.budgets.set(args.month, args.amount)
+    print(f"[저장 완료] {args.month} 예산 {args.amount}원")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -170,6 +177,14 @@ def build_parser() -> ArgumentParser:
     child = command(commands, "delete", delete, "거래를 삭제한다")
     child.add_argument("--id", required=True, metavar="ID", help="거래 id")
 
+    group = commands.add_parser("budget", help="예산을 관리한다", description="예산을 관리한다")
+    children = group.add_subparsers(dest="subcommand", required=True, metavar="subcommand")
+    child = command(children, "set", budget_set, "월 예산을 저장한다")
+    add_month_argument(child, required=True)
+    child.add_argument(
+        "--amount", type=parse_positive_int, required=True, metavar="N", help="예산 금액"
+    )
+
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
     )
@@ -179,6 +194,12 @@ def build_parser() -> ArgumentParser:
     command(children, "remove", category_remove, "사용하지 않는 카테고리를 대화형으로 삭제한다")
 
     return parser
+
+
+def add_month_argument(parser: ArgumentParser, required: bool) -> None:
+    parser.add_argument(
+        "--month", type=parse_month, required=required, metavar="YYYY-MM", help="대상 월"
+    )
 
 
 def add_period_arguments(parser: ArgumentParser) -> None:
