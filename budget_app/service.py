@@ -2,8 +2,9 @@
 
 import heapq
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from budget_app.models import (
     AppError,
@@ -122,6 +123,22 @@ class BudgetService:
         return sorted(
             self.iter_matching(condition), key=lambda tx: tx.sort_key, reverse=True
         )
+
+    def get_transaction(self, transaction_id: str) -> Transaction:
+        transaction = self.transactions.find(transaction_id)
+        if transaction is None:
+            raise AppError(f"없는 데이터입니다: id={transaction_id}", "list로 id를 확인하세요.")
+        return transaction
+
+    def update_transaction(
+        self, transaction_id: str, changes: dict[str, Any]
+    ) -> Transaction:
+        current = self.get_transaction(transaction_id)
+        if "category" in changes:
+            self.require_category(changes["category"])
+        changed = replace(current, **changes)
+        self.transactions.update(changed)
+        return changed
 
 
 def format_id(number: int) -> str:

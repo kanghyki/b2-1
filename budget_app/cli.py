@@ -113,6 +113,20 @@ def search(args: argparse.Namespace, service: BudgetService) -> None:
     print_transactions(service.search(condition))
 
 
+@log_execution
+def update(args: argparse.Namespace, service: BudgetService) -> None:
+    fields = ("date", "type", "category", "amount", "memo", "tags")
+    # 빈 문자열은 메모나 태그를 지우는 값이므로, 입력하지 않은 None만 뺀다.
+    changes = {
+        name: getattr(args, name) for name in fields if getattr(args, name) is not None
+    }
+    if not changes:
+        raise AppError("수정할 항목이 없습니다.", "예: update --id TX-000001 --amount 20000")
+    transaction = service.update_transaction(args.id, changes)
+    print(f"[수정 완료] id={transaction.id}")
+    print_transactions([transaction])
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -135,6 +149,17 @@ def build_parser() -> ArgumentParser:
     child.add_argument("--type", type=parse_type, metavar="TYPE", help="income 또는 expense")
     child.add_argument("--q", metavar="TEXT", help="메모에 포함된 문자열")
     child.add_argument("--tag", metavar="TAG", help="태그")
+
+    child = command(commands, "update", update, "거래에서 지정한 항목만 수정한다")
+    child.add_argument("--id", required=True, metavar="ID", help="거래 id")
+    child.add_argument("--date", type=parse_date, metavar="YYYY-MM-DD", help="날짜")
+    child.add_argument("--type", type=parse_type, metavar="TYPE", help="income 또는 expense")
+    child.add_argument("--category", type=parse_category, metavar="NAME", help="카테고리")
+    child.add_argument("--amount", type=parse_positive_int, metavar="N", help="금액")
+    child.add_argument("--memo", type=str.strip, metavar="TEXT", help="메모 (빈 문자열이면 지운다)")
+    child.add_argument(
+        "--tags", type=parse_tags, metavar="A,B", help="태그 전체를 교체한다 (빈 문자열이면 지운다)"
+    )
 
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
