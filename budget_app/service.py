@@ -1,5 +1,6 @@
 """가계부의 규칙. 저장소를 조합하고, 화면 출력은 하지 않는다."""
 
+import csv
 import heapq
 from collections import Counter
 from collections.abc import Iterator
@@ -14,6 +15,7 @@ from budget_app.models import (
 from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
 
 DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "etc")
+CSV_COLUMNS = ("date", "type", "category", "amount", "memo", "tags")
 
 
 @dataclass(frozen=True)
@@ -178,6 +180,22 @@ class BudgetService:
             top_expenses=expenses.most_common(top),
             budget=self.budgets.amounts().get(month),
         )
+
+    def export_csv(self, path: Path, condition: SearchFilter) -> int:
+        """조건에 맞는 거래를 읽는 대로 CSV에 쓰고, 쓴 건수를 돌려준다."""
+        if path.resolve().parent == self.data_dir.resolve():
+            raise AppError(
+                f"저장 폴더 안에는 내보낼 수 없습니다: {path}",
+                "저장 데이터를 덮어쓰지 않도록 다른 폴더를 지정하세요.",
+            )
+        count = 0
+        with path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(file, CSV_COLUMNS, extrasaction="ignore")
+            writer.writeheader()
+            for tx in self.iter_matching(condition):
+                writer.writerow(tx.to_dict() | {"tags": ",".join(tx.tags)})
+                count += 1
+        return count
 
 
 def format_id(number: int) -> str:

@@ -160,6 +160,23 @@ def summary(args: argparse.Namespace, service: BudgetService) -> None:
             print(f"{rank}) {category} {amount}원")
 
 
+@log_execution
+def export_csv(args: argparse.Namespace, service: BudgetService) -> None:
+    has_period = args.date_from is not None and args.date_to is not None
+    if (args.date_from or args.date_to) and not has_period:
+        raise AppError("기간의 한쪽만 입력했습니다.", "--from과 --to를 함께 입력하세요.")
+    if args.month is None and not has_period:
+        raise AppError(
+            "내보낼 조건이 없습니다.",
+            "--month YYYY-MM 또는 --from YYYY-MM-DD --to YYYY-MM-DD를 입력하세요.",
+        )
+    condition = SearchFilter(
+        month=args.month, date_from=args.date_from, date_to=args.date_to
+    )
+    count = service.export_csv(args.out, condition)
+    print(f"[완료] {args.out} ({count} records)")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -218,6 +235,11 @@ def build_parser() -> ArgumentParser:
     command(children, "add", category_add, "카테고리를 대화형으로 추가한다")
     command(children, "list", category_list, "카테고리 목록을 출력한다")
     command(children, "remove", category_remove, "사용하지 않는 카테고리를 대화형으로 삭제한다")
+
+    child = command(commands, "export", export_csv, "조건에 맞는 거래를 CSV로 저장한다")
+    child.add_argument("--out", type=Path, required=True, metavar="CSV", help="저장할 CSV 경로")
+    add_month_argument(child, required=False)
+    add_period_arguments(child)
 
     return parser
 
