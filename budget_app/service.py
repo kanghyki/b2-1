@@ -1,6 +1,8 @@
 """가계부의 규칙. 저장소를 조합하고, 화면 출력은 하지 않는다."""
 
 import heapq
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from budget_app.models import (
@@ -10,6 +12,34 @@ from budget_app.models import (
 from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
 
 DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "etc")
+
+
+@dataclass(frozen=True)
+class SearchFilter:
+    """값이 None인 조건은 검사하지 않는다."""
+
+    date_from: str | None = None
+    date_to: str | None = None
+    category: str | None = None
+    type: str | None = None
+    keyword: str | None = None
+    tag: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise AppError(
+                "시작 날짜가 종료 날짜보다 늦습니다.", "--from과 --to의 순서를 확인하세요."
+            )
+
+    def matches(self, tx: Transaction) -> bool:
+        return (
+            (self.date_from is None or tx.date >= self.date_from)
+            and (self.date_to is None or tx.date <= self.date_to)
+            and (self.category is None or tx.category == self.category)
+            and (self.type is None or tx.type == self.type)
+            and (self.keyword is None or self.keyword.casefold() in tx.memo.casefold())
+            and (self.tag is None or self.tag in tx.tags)
+        )
 
 
 class BudgetService:
@@ -80,6 +110,17 @@ class BudgetService:
         """전체를 정렬하지 않고, 읽는 동안 가장 최신인 limit건만 메모리에 둔다."""
         return heapq.nlargest(
             limit, self.transactions.iter_all(), key=lambda tx: tx.sort_key
+        )
+
+    def iter_matching(self, condition: SearchFilter) -> Iterator[Transaction]:
+        for tx in self.transactions.iter_all():
+            if condition.matches(tx):
+                yield tx
+
+    def search(self, condition: SearchFilter) -> list[Transaction]:
+        """조건에 맞는 거래만 모아 최신순으로 정렬한다."""
+        return sorted(
+            self.iter_matching(condition), key=lambda tx: tx.sort_key, reverse=True
         )
 
 

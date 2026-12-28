@@ -17,7 +17,7 @@ from budget_app.models import (
     parse_tags,
     parse_type,
 )
-from budget_app.service import BudgetService
+from budget_app.service import BudgetService, SearchFilter
 
 T = TypeVar("T")
 
@@ -100,6 +100,19 @@ def list_transactions(args: argparse.Namespace, service: BudgetService) -> None:
     print_transactions(service.list_recent(args.limit))
 
 
+@log_execution
+def search(args: argparse.Namespace, service: BudgetService) -> None:
+    condition = SearchFilter(
+        date_from=args.date_from,
+        date_to=args.date_to,
+        category=args.category,
+        type=args.type,
+        keyword=args.q,
+        tag=args.tag,
+    )
+    print_transactions(service.search(condition))
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -116,6 +129,13 @@ def build_parser() -> ArgumentParser:
         "--limit", type=parse_positive_int, default=10, metavar="N", help="출력할 건수 (기본값: 10)"
     )
 
+    child = command(commands, "search", search, "조건에 맞는 거래를 최신순으로 출력한다")
+    add_period_arguments(child)
+    child.add_argument("--category", metavar="NAME", help="카테고리")
+    child.add_argument("--type", type=parse_type, metavar="TYPE", help="income 또는 expense")
+    child.add_argument("--q", metavar="TEXT", help="메모에 포함된 문자열")
+    child.add_argument("--tag", metavar="TAG", help="태그")
+
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
     )
@@ -125,6 +145,15 @@ def build_parser() -> ArgumentParser:
     command(children, "remove", category_remove, "사용하지 않는 카테고리를 대화형으로 삭제한다")
 
     return parser
+
+
+def add_period_arguments(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--from", dest="date_from", type=parse_date, metavar="YYYY-MM-DD", help="시작 날짜 (포함)"
+    )
+    parser.add_argument(
+        "--to", dest="date_to", type=parse_date, metavar="YYYY-MM-DD", help="종료 날짜 (포함)"
+    )
 
 
 def configure_logging(path: Path) -> None:
