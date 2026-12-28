@@ -140,6 +140,10 @@ class BudgetService:
         self.transactions.update(changed)
         return changed
 
+    def delete_transaction(self, transaction_id: str) -> None:
+        self.get_transaction(transaction_id)
+        self.transactions.delete(transaction_id)
+
 
 def format_id(number: int) -> str:
     return f"TX-{number:06d}"

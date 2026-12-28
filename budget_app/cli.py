@@ -127,6 +127,12 @@ def update(args: argparse.Namespace, service: BudgetService) -> None:
     print_transactions([transaction])
 
 
+@log_execution
+def delete(args: argparse.Namespace, service: BudgetService) -> None:
+    service.delete_transaction(args.id)
+    print(f"[삭제 완료] id={args.id}")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -160,6 +166,9 @@ def build_parser() -> ArgumentParser:
     child.add_argument(
         "--tags", type=parse_tags, metavar="A,B", help="태그 전체를 교체한다 (빈 문자열이면 지운다)"
     )
+
+    child = command(commands, "delete", delete, "거래를 삭제한다")
+    child.add_argument("--id", required=True, metavar="ID", help="거래 id")
 
     group = commands.add_parser(
         "category", help="카테고리를 관리한다", description="카테고리를 관리한다"
