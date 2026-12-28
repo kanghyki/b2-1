@@ -4,18 +4,24 @@ import csv
 import heapq
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from budget_app.models import (
     AppError,
     Transaction,
+    parse_category,
+    parse_date,
+    parse_positive_int,
+    parse_tags,
+    parse_type,
 )
 from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
 
 DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "etc")
 CSV_COLUMNS = ("date", "type", "category", "amount", "memo", "tags")
+REQUIRED_COLUMNS = ("date", "type", "category", "amount")
 
 
 @dataclass(frozen=True)
@@ -59,6 +65,12 @@ class MonthlySummary:
     @property
     def balance(self) -> int:
         return self.income - self.expense
+
+
+@dataclass
+class ImportResult:
+    imported: int = 0
+    skipped: list[tuple[int, str]] = field(default_factory=list)
 
 
 class BudgetService:
@@ -197,6 +209,59 @@ class BudgetService:
                 count += 1
         return count
 
+    def import_csv(self, path: Path) -> ImportResult:
+        """올바른 행만 저장하고, 건너뛴 행은 줄 번호와 이유를 남긴다."""
+        result = ImportResult()
+        try:
+            self.transactions.add_many(self._read_csv(path, result))
+        except (UnicodeDecodeError, csv.Error):
+            raise AppError(
+                f"CSV를 읽을 수 없어 저장하지 않았습니다: {path}",
+                "UTF-8로 저장된 CSV인지 확인하세요.",
+            ) from None
+        return result
+
+    def _read_csv(self, path: Path, result: ImportResult) -> Iterator[Transaction]:
+        categories = set(self.categories.names())
+        number = self.transactions.next_number()
+        # utf-8-sig는 일부 프로그램이 파일 앞에 붙이는 BOM을 제거한다.
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            reader = csv.DictReader(file)
+            missing = [
+                name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or [])
+            ]
+            if missing:
+                raise AppError(
+                    f"CSV에 필수 컬럼이 없습니다: {', '.join(missing)}",
+                    f"첫 줄에 헤더를 넣으세요: {','.join(CSV_COLUMNS)}",
+                )
+            for row in reader:
+                try:
+                    tx = parse_row(row, format_id(number), categories)
+                except AppError as error:
+                    result.skipped.append((reader.line_num, error.message))
+                    continue
+                yield tx
+                number += 1
+                result.imported += 1
+
 
 def format_id(number: int) -> str:
     return f"TX-{number:06d}"
+
+
+def parse_row(row: dict[Any, Any], new_id: str, categories: set[str]) -> Transaction:
+    if None in row:
+        raise AppError("값이 헤더보다 많습니다.", "쉼표가 있는 값은 큰따옴표로 감싸세요.")
+    category = parse_category(row["category"] or "")
+    if category not in categories:
+        raise AppError(f"등록되지 않은 카테고리입니다: {category}", "category add로 등록하세요.")
+    return Transaction(
+        id=new_id,
+        type=parse_type(row["type"] or ""),
+        date=parse_date(row["date"] or ""),
+        amount=parse_positive_int(row["amount"] or ""),
+        category=category,
+        memo=(row.get("memo") or "").strip(),
+        tags=parse_tags(row.get("tags") or ""),
+    )

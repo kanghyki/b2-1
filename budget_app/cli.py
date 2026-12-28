@@ -177,6 +177,14 @@ def export_csv(args: argparse.Namespace, service: BudgetService) -> None:
     print(f"[완료] {args.out} ({count} records)")
 
 
+@log_execution
+def import_csv(args: argparse.Namespace, service: BudgetService) -> None:
+    result = service.import_csv(args.source)
+    for line_number, reason in result.skipped:
+        print(f"[건너뜀] {line_number}번째 줄: {reason}", file=sys.stderr)
+    print(f"[완료] imported={result.imported}, skipped={len(result.skipped)}")
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="콘솔 가계부")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -235,6 +243,11 @@ def build_parser() -> ArgumentParser:
     command(children, "add", category_add, "카테고리를 대화형으로 추가한다")
     command(children, "list", category_list, "카테고리 목록을 출력한다")
     command(children, "remove", category_remove, "사용하지 않는 카테고리를 대화형으로 삭제한다")
+
+    child = command(commands, "import", import_csv, "CSV의 거래를 일괄 등록한다")
+    child.add_argument(
+        "--from", dest="source", type=Path, required=True, metavar="CSV", help="가져올 CSV 경로"
+    )
 
     child = command(commands, "export", export_csv, "조건에 맞는 거래를 CSV로 저장한다")
     child.add_argument("--out", type=Path, required=True, metavar="CSV", help="저장할 CSV 경로")
